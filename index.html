@@ -1358,6 +1358,8 @@ function showPortal(user) {
   populateManualParticipants();
 
   renderFromLocalCache();
+  // Сначала показываем таймеры и состояние ответа, не ожидая загрузки всех разделов.
+  loadQuickPortalStatus();
   loadPortal();
 }
 
@@ -1429,6 +1431,17 @@ function renderFromLocalCache() {
   const priv = currentUser ? getPrivateProjects(currentUser.name) : [];
   const list = [...priv, ...shared].filter(p => !isProjectDeleted(p));
   renderProjects(list);
+}
+
+async function loadQuickPortalStatus() {
+  if (!currentUser) return;
+  try {
+    const quick = await apiCall('quickStatus', { id: currentUser.id });
+    if (!currentUser) return;
+    renderStatus(quick.status || {}, !!quick.answerPublished);
+  } catch (err) {
+    console.warn('Быстрая проверка таймеров:', err);
+  }
 }
 
 async function loadPortal() {
@@ -4213,7 +4226,7 @@ function openNavigationEditor() {
   box.querySelector('#guideDescriptionEdit').value = guideItem.description || '';
   box.querySelector('#guideTextEdit').value = guideItem.guideText || '';
   box.querySelector('#immunityUrlEdit').value = latestPortalData?.status?.immunityUrl || 'https://vk.cc/d4t1jG';
-  box.querySelector('#cookieUrlEdit').value = latestPortalData?.status?.cookieUrl || '';
+  box.querySelector('#cookieUrlEdit').value = latestPortalData?.status?.cookieUrl || 'https://vk.cc/d4FWLU';
   openPortalModal(box, 'Редактор информации сайта', true);
   const saveMsg = box.querySelector('#guideSaveMessage');
   box.querySelector('#saveGuideInfo').onclick = async () => {
