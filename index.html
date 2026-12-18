@@ -1265,9 +1265,8 @@ const ACCENT_OPTIONS = [
 ];
 
 const $ = id => document.getElementById(id);
-const GAS_API_FALLBACK_URL = 'https://script.google.com/macros/s/AKfycbwbGOE4Q2Z6kL4BoAj0r6e0OmCSsgijdU26bWVfYpQC0kV5rkdd4XSPZ_qRSGFqX_kC/exec';
-// Если страница открыта из самого Apps Script, API берётся из текущего развёртывания (всегда актуальная версия кода).
-const GAS_API_URL = (() => { const u = '<?= ScriptApp.getService().getUrl() ?>'; return /^https:\/\/script\.google\.com\/.+\/exec$/.test(u) ? u : GAS_API_FALLBACK_URL; })();
+// Если создаёте НОВОЕ развёртывание Apps Script — вставьте сюда его новый адрес /exec.
+const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwbGOE4Q2Z6kL4BoAj0r6e0OmCSsgijdU26bWVfYpQC0kV5rkdd4XSPZ_qRSGFqX_kC/exec';
 let apiCounter = 0;
 
 function apiCall(action, params = {}) {
@@ -1965,11 +1964,11 @@ function renderTasksList() {
       <span class="check-icon">${cond.done ? '✅' : '⭕'}</span>
       <span>${cond.done ? 'Выполнено' : 'Отметить'}</span>
     `;
-    checkBtn.onclick = async () => {
+    checkBtn.onclick = () => {
       cond.done = !cond.done;
       cur.done = cur.conditions.every(c => c.done);
-      await saveProjectTasks();
-      renderTasksList();
+      renderTasksList();      // сразу показываем отметку
+      saveProjectTasks();     // сохраняем на сервере в фоне
     };
 
     headerRow.append(titleWrap, checkBtn);
@@ -2206,19 +2205,24 @@ $('taskEditorForm').addEventListener('submit', async e => {
   renderTasksList();
 });
 
-async function saveProjectTasks() {
-  if (!currentUser || !currentProject) return;
+let projectTasksSaveChain = Promise.resolve();
+function saveProjectTasks() {
+  if (!currentUser || !currentProject) return Promise.resolve();
   const eventKey = String(currentProject.key || ('event_' + (currentProject.row || currentProject.title || Date.now())));
   const personalKey = 'tasks_' + currentUser.name + '_' + eventKey;
+  const snapshot = JSON.stringify(currentTasks);
+  const userId = currentUser.id;
 
-  localStorage.setItem(personalKey, JSON.stringify(currentTasks));
-  try {
-    await apiCallPost('savePersonalTasks', {
-      id: currentUser.id, eventKey, tasks: JSON.stringify(currentTasks)
-    });
-  } catch (e) {
-    console.error('Не удалось сохранить личные задания:', e);
-  }
+  localStorage.setItem(personalKey, snapshot);
+  // Сохранения идут по очереди, чтобы быстрые клики не перезаписали друг друга.
+  projectTasksSaveChain = projectTasksSaveChain.then(async () => {
+    try {
+      await apiCallPost('savePersonalTasks', { id: userId, eventKey, tasks: snapshot });
+    } catch (e) {
+      console.error('Не удалось сохранить личные задания:', e);
+    }
+  });
+  return projectTasksSaveChain;
 }
 
 function openCreateProjectModal(isForEveryone) {
