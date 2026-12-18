@@ -1265,7 +1265,9 @@ const ACCENT_OPTIONS = [
 ];
 
 const $ = id => document.getElementById(id);
-const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwbGOE4Q2Z6kL4BoAj0r6e0OmCSsgijdU26bWVfYpQC0kV5rkdd4XSPZ_qRSGFqX_kC/exec';
+const GAS_API_FALLBACK_URL = 'https://script.google.com/macros/s/AKfycbwbGOE4Q2Z6kL4BoAj0r6e0OmCSsgijdU26bWVfYpQC0kV5rkdd4XSPZ_qRSGFqX_kC/exec';
+// Если страница открыта из самого Apps Script, API берётся из текущего развёртывания (всегда актуальная версия кода).
+const GAS_API_URL = (() => { const u = '<?= ScriptApp.getService().getUrl() ?>'; return /^https:\/\/script\.google\.com\/.+\/exec$/.test(u) ? u : GAS_API_FALLBACK_URL; })();
 let apiCounter = 0;
 
 function apiCall(action, params = {}) {
@@ -1277,7 +1279,7 @@ function apiCall(action, params = {}) {
     const cleanup = () => { if (finished) return; finished = true; delete window[callback]; script.remove(); clearTimeout(timeout); };
     window[callback] = response => {
       if (finished) return; cleanup();
-      if (!response || response.success !== true) { reject(new Error(response && response.error ? response.error : 'Ошибка сервера.')); return; }
+      if (!response || response.success !== true) { reject(new Error(/Неизвестная команда API/i.test(String(response && response.error)) ? 'Сервер работает на старой версии скрипта. Нужно обновить развёртывание Apps Script (Управление развёртываниями → Новая версия).' : (response && response.error ? response.error : 'Ошибка сервера.'))); return; }
       resolve(response.data);
     };
     const query = new URLSearchParams({ action, callback });
@@ -3140,37 +3142,6 @@ function renderWidgetManagerBar(visibleItems) {
     renderNavigation(latestPortalData ? latestPortalData.navigation : []);
   };
   bar.appendChild(toggleEditBtn);
-
-  const logBtn = document.createElement('button');
-  logBtn.type = 'button';
-  logBtn.className = 'button button-secondary';
-  logBtn.textContent = '🕒 Журнал входов и действий';
-  logBtn.onclick = async () => {
-    try {
-      const tok = await ensureWezyAuth('Для просмотра журнала введите пароль автора:');
-      if (!tok) return;
-      const data = await apiCall('activityLog', { token: tok });
-      const box = document.createElement('div');
-      const items = (data && data.items) || [];
-      box.innerHTML = '<h3 style="color:var(--gold);text-align:center;margin-top:0;">🕒 Журнал входов и действий (МСК)</h3>';
-      const list = document.createElement('div');
-      list.style.cssText = 'display:grid;gap:6px;max-height:60vh;overflow:auto;';
-      if (!items.length) list.textContent = 'Записей пока нет.';
-      items.forEach(it => {
-        const row = document.createElement('div');
-        row.style.cssText = 'padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);font-size:14px;line-height:1.5;';
-        const t = document.createElement('b'); t.style.color = 'var(--gold)'; t.textContent = it.time;
-        row.append(t, document.createTextNode(' — ' + it.name + ': ' + it.event));
-        list.appendChild(row);
-      });
-      box.appendChild(list);
-      openPortalModal(box, 'Журнал активности');
-    } catch (e) {
-      if (/сессия|вход автора/i.test(String(e && e.message))) { wezyNavigationToken = ''; sessionStorage.removeItem('perforator_wezy_token'); }
-      alert(e.message || 'Не удалось загрузить журнал.');
-    }
-  };
-  bar.appendChild(logBtn);
 
   if (widgetEditMode) {
     const missing = getMissingBuiltinWidgets(visibleItems);
