@@ -3021,7 +3021,7 @@ async function ensureProfileOwnerAuth() {
   if (!isProfileSectionOwner()) return null;
   const cached = sessionStorage.getItem('perforator_profile_token_' + currentUser.id);
   if (profileOwnerToken && cached === profileOwnerToken) return profileOwnerToken;
-  const password = prompt('Введите ваш личный пароль для управления разделами профиля:');
+  const password = prompt('Введите пароль для управления разделами профиля:');
   if (!password) return null;
   const auth = await apiCall('profileOwnerLogin', { id: currentUser.id, password });
   profileOwnerToken = auth.token || '';
@@ -3117,7 +3117,7 @@ function renderWidgetManagerBar(visibleItems) {
   if (isOwner && !isWezyCapable()) {
     const hint = document.createElement('div');
     hint.className = 'widget-manager-status';
-    hint.textContent = 'Личные разделы доступны только в вашем профиле. Пароль отличается от пароля Wezy.';
+    hint.textContent = 'Личные разделы доступны только в вашем профиле.';
     bar.appendChild(hint);
     return;
   }
@@ -3140,6 +3140,37 @@ function renderWidgetManagerBar(visibleItems) {
     renderNavigation(latestPortalData ? latestPortalData.navigation : []);
   };
   bar.appendChild(toggleEditBtn);
+
+  const logBtn = document.createElement('button');
+  logBtn.type = 'button';
+  logBtn.className = 'button button-secondary';
+  logBtn.textContent = '🕒 Журнал входов и действий';
+  logBtn.onclick = async () => {
+    try {
+      const tok = await ensureWezyAuth('Для просмотра журнала введите пароль автора:');
+      if (!tok) return;
+      const data = await apiCall('activityLog', { token: tok });
+      const box = document.createElement('div');
+      const items = (data && data.items) || [];
+      box.innerHTML = '<h3 style="color:var(--gold);text-align:center;margin-top:0;">🕒 Журнал входов и действий (МСК)</h3>';
+      const list = document.createElement('div');
+      list.style.cssText = 'display:grid;gap:6px;max-height:60vh;overflow:auto;';
+      if (!items.length) list.textContent = 'Записей пока нет.';
+      items.forEach(it => {
+        const row = document.createElement('div');
+        row.style.cssText = 'padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);font-size:14px;line-height:1.5;';
+        const t = document.createElement('b'); t.style.color = 'var(--gold)'; t.textContent = it.time;
+        row.append(t, document.createTextNode(' — ' + it.name + ': ' + it.event));
+        list.appendChild(row);
+      });
+      box.appendChild(list);
+      openPortalModal(box, 'Журнал активности');
+    } catch (e) {
+      if (/сессия|вход автора/i.test(String(e && e.message))) { wezyNavigationToken = ''; sessionStorage.removeItem('perforator_wezy_token'); }
+      alert(e.message || 'Не удалось загрузить журнал.');
+    }
+  };
+  bar.appendChild(logBtn);
 
   if (widgetEditMode) {
     const missing = getMissingBuiltinWidgets(visibleItems);
