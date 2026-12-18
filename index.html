@@ -1438,7 +1438,7 @@ async function loadQuickPortalStatus() {
   try {
     const quick = await apiCall('quickStatus', { id: currentUser.id });
     if (!currentUser) return;
-    renderStatus(quick.status || {}, !!quick.answerPublished);
+    renderStatus(quick.status || {}, !!quick.answerPublished, Number(quick.answerExpiresAt || 0));
   } catch (err) {
     console.warn('Быстрая проверка таймеров:', err);
   }
@@ -1492,7 +1492,7 @@ async function loadPortal() {
 
     renderProjects(combined);
     renderHistory(data.history || []);
-    renderStatus(data.status || {}, !!(data.immunity && data.immunity.todayAnswer));
+    renderStatus(data.status || {}, !!(data.immunity && data.immunity.todayAnswer), Number(data.immunity && data.immunity.answerExpiresAt || 0));
     renderNavigation(data.navigation || []);
   } catch (err) { console.warn('Фоновое обновление:', err); }
 }
@@ -1563,24 +1563,31 @@ function renderImmunity(data, historyItems, status) {
 
     header.append(titleWrap, badge);
     const span = document.createElement('span');
-    span.textContent = item.start + ' 12:00 — ' + item.end + ' 12:00';
+    span.textContent = item.start + ' 12:00 — ' + item.end + ' 11:59';
 
     card.append(header, span);
     dates.appendChild(card);
   });
 }
 
-function syncAnswerDateToday(){
-  const now = new Date();
-  const dayIndex = Number($('immAnswerDay').value || 0);
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-  monday.setDate(monday.getDate() + dayIndex);
+function getMoscowDateIso(){
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
 
+function syncAnswerDateToday(){
+  const dayIndex = Number($('immAnswerDay').value || 0);
+  const parts = getMoscowDateIso().split('-').map(Number);
+  const moscowDate = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  const monday = new Date(moscowDate.getTime());
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7) + dayIndex);
   $('immAnswerDate').value = [
-    String(monday.getDate()).padStart(2, '0'),
-    String(monday.getMonth() + 1).padStart(2, '0'),
-    monday.getFullYear()
+    String(monday.getUTCDate()).padStart(2, '0'),
+    String(monday.getUTCMonth() + 1).padStart(2, '0'),
+    monday.getUTCFullYear()
   ].join('.');
 }
 $('immAnswerDay').addEventListener('change', syncAnswerDateToday);
@@ -1913,7 +1920,7 @@ function renderTasksList() {
     pill.innerHTML = `
       <div style="display:flex;align-items:center;gap:10px;min-width:0;">
         <span style="font-size:18px;">${isFullyDone ? '✅' : '⭕'}</span>
-        <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(task.text || ('Задание ' + (idx + 1)))}</strong>
+        <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml('Задание ' + (idx + 1) + ' — ' + (task.text || 'Без названия'))}</strong>
       </div>
       <span style="color:var(--gold);font-size:14px;font-weight:bold;">›</span>
     `;
@@ -2915,13 +2922,14 @@ function openImmunityStatusModal() {
 }
 
 let portalClockTimer = null;
-function updatePortalTimers(status, answerPublished) {
+function updatePortalTimers(status, answerPublished, answerExpiresAt = 0) {
   let refreshedForExpiry = false;
   const tick = () => {
     const now = Date.now();
     const immunityExpired = (status.immunityOpen && status.immunityEndsAt && status.immunityEndsAt <= now) || (!status.immunityOpen && status.immunityStartsAt && status.immunityStartsAt <= now);
     const cookieExpired = (status.cookieOpen && status.cookieEndsAt && status.cookieEndsAt <= now) || (!status.cookieOpen && status.cookieStartsAt && status.cookieStartsAt <= now);
-    if (!refreshedForExpiry && (immunityExpired || cookieExpired)) {
+    const answerExpired = !!(answerExpiresAt && answerExpiresAt <= now);
+    if (!refreshedForExpiry && (immunityExpired || cookieExpired || answerExpired)) {
       refreshedForExpiry = true;
       loadPortal();
     }
@@ -2977,9 +2985,9 @@ function formatRemaining(ms) {
   return (d ? d + ' д. ' : '') + [h, m, sec].map(x => String(x).padStart(2, '0')).join(':');
 }
 
-function renderStatus(status, answerPublished) {
+function renderStatus(status, answerPublished, answerExpiresAt = 0) {
   $('immunityLink').href = status.immunityUrl || '#';
-  updatePortalTimers(status, !!answerPublished);
+  updatePortalTimers(status, !!answerPublished, answerExpiresAt);
   $('immunityLink').classList.toggle('is-disabled', !status.immunityOpen);
   $('answeredButton').disabled = !status.immunityOpen;
   $('immunityStatus').textContent = status.immunityOpen ? 'Сейчас открыт ' + status.periodLabel + '.' : 'Сейчас иммунитет закрыт.';
@@ -3004,7 +3012,22 @@ $('siteHelpButton')?.addEventListener('click', openSiteGuide);
    УПРАВЛЕНИЕ ВИДЖЕТАМИ: ПЕРЕМЕЩЕНИЕ, УДАЛЕНИЕ, ДОБАВЛЕНИЕ
    ========================================================= */
 let wezyNavigationToken = sessionStorage.getItem('perforator_wezy_token') || '';
+let profileOwnerToken = '';
 let widgetStatusText = '';
+const PROFILE_SECTION_OWNER_NAMES = ['Ира Ланских','Ирина Бабушкина','Ксения Русакова','Оля Фоки','Финиас Кэрролл','Мария Скатова','Дина Котенко'];
+function isProfileSectionOwner() { return !!(currentUser && PROFILE_SECTION_OWNER_NAMES.includes(currentUser.name)); }
+function ownsCustomSection(item) { return !!(currentUser && item && item.ownerId && item.ownerId === currentUser.id); }
+async function ensureProfileOwnerAuth() {
+  if (!isProfileSectionOwner()) return null;
+  const cached = sessionStorage.getItem('perforator_profile_token_' + currentUser.id);
+  if (profileOwnerToken && cached === profileOwnerToken) return profileOwnerToken;
+  const password = prompt('Введите ваш личный пароль для управления разделами профиля:');
+  if (!password) return null;
+  const auth = await apiCall('profileOwnerLogin', { id: currentUser.id, password });
+  profileOwnerToken = auth.token || '';
+  if (profileOwnerToken) sessionStorage.setItem('perforator_profile_token_' + currentUser.id, profileOwnerToken);
+  return profileOwnerToken;
+}
 
 function isWezyCapable() {
   return (currentUser && currentUser.name === 'Wezy Allinvain') || !!wezyNavigationToken;
@@ -3075,7 +3098,8 @@ function getMissingBuiltinWidgets(visibleItems) {
 function renderWidgetManagerBar(visibleItems) {
   const bar = $('widgetManagerBar');
   if (!bar) return;
-  if (!isWezyCapable()) {
+  const isOwner = isProfileSectionOwner();
+  if (!isWezyCapable() && !isOwner) {
     bar.hidden = true;
     bar.replaceChildren();
     return;
@@ -3086,9 +3110,17 @@ function renderWidgetManagerBar(visibleItems) {
   const addBtn = document.createElement('button');
   addBtn.type = 'button';
   addBtn.className = 'button button-primary';
-  addBtn.textContent = '➕ Добавить новый раздел';
+  addBtn.textContent = isOwner && !isWezyCapable() ? '➕ Добавить раздел в мой профиль' : '➕ Добавить новый раздел';
   addBtn.onclick = () => openCustomSectionCreator(-1);
   bar.appendChild(addBtn);
+
+  if (isOwner && !isWezyCapable()) {
+    const hint = document.createElement('div');
+    hint.className = 'widget-manager-status';
+    hint.textContent = 'Личные разделы доступны только в вашем профиле. Пароль отличается от пароля Wezy.';
+    bar.appendChild(hint);
+    return;
+  }
 
   const toggleEditBtn = document.createElement('button');
   toggleEditBtn.type = 'button';
@@ -3341,11 +3373,12 @@ function getSectionLinksList(item) {
 }
 
 async function openCustomSectionCreator(editVisibleIndex = -1) {
+  const profileMode = isProfileSectionOwner() && !isWezyCapable();
   try {
-    const token = await ensureWezyAuth('Для создания и настройки разделов введите пароль автора Wezy Allinvain:');
+    const token = profileMode ? await ensureProfileOwnerAuth() : await ensureWezyAuth('Для создания и настройки разделов введите пароль автора Wezy Allinvain:');
     if (!token) return;
   } catch (e) {
-    alert(e.message || 'Не удалось подтвердить права автора.');
+    alert(e.message || 'Не удалось подтвердить права редактора.');
     return;
   }
 
@@ -3610,17 +3643,39 @@ async function openCustomSectionCreator(editVisibleIndex = -1) {
         customLink: cleanLinks.length ? cleanLinks[0].url : '',
         customLinks: cleanLinks,
         customConfig: newCfg,
+        ownerId: profileMode ? currentUser.id : (existing && existing.ownerId ? existing.ownerId : ''),
         enabled: true
       };
     }
 
+    if (profileMode) updatedItem.ownerId = currentUser.id;
     const nextList = visibleItems.slice();
     if (isEditing) nextList[editVisibleIndex] = updatedItem;
     else nextList.push(updatedItem);
 
     const btn = box.querySelector('#saveCustomSection');
     btn.disabled = true;
-    const ok = await persistNavigationItems(nextList, message);
+    let ok = false;
+    try {
+      if (profileMode) {
+        updatedItem.ownerId = currentUser.id;
+        const ownerToken = await ensureProfileOwnerAuth();
+        if (!ownerToken) throw new Error('Не выполнен вход личного редактора.');
+        await apiCallPost('profileSectionSave', { token: ownerToken, item: JSON.stringify(updatedItem) });
+        const nav = latestPortalData && Array.isArray(latestPortalData.navigation) ? latestPortalData.navigation.slice() : [];
+        const existingIndex = nav.findIndex(x => x.action === 'custom' && x.ownerId === currentUser.id && x.customId === updatedItem.customId);
+        if (existingIndex >= 0) nav[existingIndex] = updatedItem; else nav.push(updatedItem);
+        if (!latestPortalData) latestPortalData = {};
+        latestPortalData.navigation = nav;
+        renderNavigation(nav);
+        ok = true;
+      } else {
+        ok = await persistNavigationItems(nextList, message);
+      }
+    } catch (e) {
+      message.textContent = e.message || 'Не удалось сохранить раздел.';
+      message.className = 'message error';
+    }
     btn.disabled = false;
     if (ok) {
       message.textContent = isEditing ? 'Виджет обновлён!' : 'Новый раздел создан!';
@@ -3638,7 +3693,7 @@ async function openCustomSectionModal(item) {
   const sectionId = item.customId || item.title;
   const cfg = normalizeCustomConfigClient(item.customConfig);
   const sectionLinks = getSectionLinksList(item);
-  const canEdit = cfg.allowAllEdit || isWezyCapable();
+  const canEdit = cfg.allowAllEdit || isWezyCapable() || ownsCustomSection(item);
 
   const box = document.createElement('div');
   box.innerHTML = `
@@ -3649,7 +3704,7 @@ async function openCustomSectionModal(item) {
         ${item.description ? `<p>${escapeHtml(item.description)}</p>` : ''}
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        ${isWezyCapable() ? `<button type="button" class="button button-secondary" id="csEditSchemaBtn">⚙️ Критерии и настройки</button>` : ''}
+        ${(isWezyCapable() || ownsCustomSection(item)) ? `<button type="button" class="button button-secondary" id="csEditSchemaBtn">⚙️ Критерии и настройки</button>` : ''}
         ${canEdit ? `<button type="button" class="button button-primary" id="csAddEntryBtn">➕ Добавить запись</button>` : ''}
       </div>
     </div>
@@ -3742,7 +3797,7 @@ async function openCustomSectionModal(item) {
     });
   }
 
-  if (isWezyCapable()) {
+  if (isWezyCapable() || ownsCustomSection(item)) {
     const editSchemaBtn = box.querySelector('#csEditSchemaBtn');
     if (editSchemaBtn) {
       editSchemaBtn.onclick = () => {
@@ -4093,7 +4148,7 @@ async function openCustomSectionModal(item) {
           if (!confirm(`Удалить запись «${entry.title}»?`)) return;
           let token = '';
           if (!cfg.allowAllEdit) {
-            token = await ensureWezyAuth('Для удаления записи введите пароль автора:');
+            token = ownsCustomSection(item) ? await ensureProfileOwnerAuth() : await ensureWezyAuth('Для удаления записи введите пароль автора:');
             if (!token) return;
           }
           try {
@@ -4133,7 +4188,7 @@ async function openCustomSectionModal(item) {
 
     let token = '';
     if (!cfg.allowAllEdit) {
-      token = await ensureWezyAuth('Для сохранения записи введите пароль автора:');
+      token = ownsCustomSection(item) ? await ensureProfileOwnerAuth() : await ensureWezyAuth('Для сохранения записи введите пароль автора:');
       if (!token) return;
     }
 
@@ -4262,6 +4317,7 @@ async function openQuizArchiveModal() {
         </div>
         <section id="publicQuizCreator" class="quiz-question-card" hidden style="margin-bottom:18px;border-color:rgba(233,189,103,.55);">
           <h3 id="quizCreatorHeading" style="margin:0 0 12px;color:var(--gold);">Новая викторина</h3>
+          <label class="admin-field">Название архива викторин<input id="publicQuizArchiveTitle" type="text" maxlength="120" placeholder="Например: Викторина по зимним проектам"></label>
           <label class="admin-field">Дата викторины<input id="publicQuizDate" type="date"></label>
           <div id="publicQuizQuestionBuilder" style="display:grid;gap:12px;margin:14px 0;"></div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;"><button type="button" class="button button-secondary" id="publicAddQuizQuestion">＋ Добавить вопрос</button><button type="button" class="button button-primary" id="publicSaveQuiz">Сохранить</button><button type="button" class="button button-quiet" id="publicCancelQuiz">Отмена</button></div>
@@ -4272,7 +4328,7 @@ async function openQuizArchiveModal() {
     </div>`;
   openPortalModal(box,'Архив викторин',true);
   const dateLabel=value=>{const m=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}.${m[2]}.${m[1]}`:(value||'');};
-  const localToday=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+  const localToday=()=>getMoscowDateIso();
   const creator=box.querySelector('#publicQuizCreator'),builder=box.querySelector('#publicQuizQuestionBuilder');
   let archiveItems=[],selectedDate='',currentPage=1,editingDate='';const perPage=8;
   const renumber=()=>Array.from(builder.children).forEach((card,i)=>{const n=card.querySelector('.quiz-question-number');if(n)n.textContent=String(i+1);});
@@ -4291,9 +4347,10 @@ async function openQuizArchiveModal() {
     if(!selectedDate||!groups.has(selectedDate))selectedDate=dates[0];
     box.querySelector('#editSelectedQuiz').disabled=!selectedDate;
     const total=Math.ceil(dates.length/perPage);if(currentPage>total)currentPage=total;
-    dates.slice((currentPage-1)*perPage,currentPage*perPage).forEach(date=>{const b=document.createElement('button');b.type='button';b.className='quiz-date-row'+(date===selectedDate?' active':'');b.innerHTML=`<strong>${dateLabel(date)}</strong><small>${groups.get(date).length} ${groups.get(date).length===1?'вопрос':'вопросов'}</small>`;b.onclick=()=>{selectedDate=date;renderArchive();};dateBox.append(b);});
+    dates.slice((currentPage-1)*perPage,currentPage*perPage).forEach(date=>{const b=document.createElement('button');b.type='button';b.className='quiz-date-row'+(date===selectedDate?' active':'');b.innerHTML=`<strong>${dateLabel(date)}</strong><small>${escapeHtml((groups.get(date)[0] && groups.get(date)[0].archiveTitle) || 'Викторина')} · ${groups.get(date).length} ${groups.get(date).length===1?'вопрос':'вопросов'}</small>`;b.onclick=()=>{selectedDate=date;renderArchive();};dateBox.append(b);});
     if(total>1){pag.hidden=false;renderPaginationControls(pag,total,currentPage,n=>{currentPage=n;renderArchive();});}else pag.hidden=true;
-    box.querySelector('#quizArchiveHeading').textContent=`Викторина · ${dateLabel(selectedDate)}`;
+    const archiveTitle = (groups.get(selectedDate)[0] && groups.get(selectedDate)[0].archiveTitle) || 'Викторина';
+    box.querySelector('#quizArchiveHeading').textContent=`${archiveTitle} · ${dateLabel(selectedDate)}`;
     groups.get(selectedDate).forEach((q,index)=>{
       const card=document.createElement('article');card.className='project-overview-panel quiz-archive-question';
       const head=document.createElement('div');head.className='project-overview-header';const title=document.createElement('h3');title.className='project-overview-title';title.textContent=`Вопрос ${index+1}`;head.append(title);const count=document.createElement('span');count.className='publication-date';count.textContent='3 варианта ответа';head.append(count);card.append(head);
@@ -4307,6 +4364,9 @@ async function openQuizArchiveModal() {
     editingDate=date||'';builder.replaceChildren();creator.hidden=false;
     box.querySelector('#quizCreatorHeading').textContent=editingDate?'Редактирование викторины':'Новая викторина';
     box.querySelector('#publicQuizDate').value=date||localToday();
+    const currentArchive = date ? archiveItems.find(q => (q.date || (q.createdAt ? String(q.createdAt).slice(0,10) : '')) === date) : null;
+    box.querySelector('#publicQuizArchiveTitle').value = currentArchive ? (currentArchive.archiveTitle || 'Викторина') : '';
+    if (!date) selectedDate = localToday();
     (items&&items.length?items:[null]).forEach(q=>{
       addQuestion();const card=builder.lastElementChild;if(!q)return;
       card.querySelector('.quiz-draft-question').value=q.question||'';
@@ -4319,12 +4379,12 @@ async function openQuizArchiveModal() {
   box.querySelector('#openPublicQuizCreator').onclick=()=>fillEditor('',[]);
   box.querySelector('#editSelectedQuiz').onclick=()=>{const items=archiveItems.filter(q=>(q.date||(q.createdAt?String(q.createdAt).slice(0,10):''))===selectedDate);fillEditor(selectedDate,items);};
   box.querySelector('#publicAddQuizQuestion').onclick=addQuestion;
-  box.querySelector('#publicCancelQuiz').onclick=()=>{creator.hidden=true;builder.replaceChildren();editingDate='';box.querySelector('#quizCreatorHeading').textContent='Новая викторина';box.querySelector('#publicQuizMessage').textContent='';};
+  box.querySelector('#publicCancelQuiz').onclick=()=>{creator.hidden=true;builder.replaceChildren();editingDate='';box.querySelector('#quizCreatorHeading').textContent='Новая викторина';box.querySelector('#publicQuizArchiveTitle').value='';box.querySelector('#publicQuizMessage').textContent='';};
   box.querySelector('#publicSaveQuiz').onclick=async()=>{
-    const date=box.querySelector('#publicQuizDate').value,cards=Array.from(builder.querySelectorAll('.quiz-editor-question')),msg=box.querySelector('#publicQuizMessage');
+    const date=box.querySelector('#publicQuizDate').value,archiveTitle=box.querySelector('#publicQuizArchiveTitle').value.trim()||'Викторина',cards=Array.from(builder.querySelectorAll('.quiz-editor-question')),msg=box.querySelector('#publicQuizMessage');
     if(!date){msg.textContent='Выберите дату викторины.';msg.className='message error';return;}if(!cards.length){msg.textContent='Добавьте хотя бы один вопрос.';msg.className='message error';return;}
     const questions=[];for(let i=0;i<cards.length;i++){const c=cards[i],question=c.querySelector('.quiz-draft-question').value.trim(),options=Array.from(c.querySelectorAll('.quiz-draft-option')).map(x=>x.value.trim()),correct=Array.from(c.querySelectorAll('.quiz-draft-correct:checked')).map(x=>Number(x.value));if(!question||options.some(x=>!x)||!correct.length){msg.textContent=`Заполните вопрос ${i+1}, все три варианта и отметьте хотя бы один правильный ответ.`;msg.className='message error';c.scrollIntoView({behavior:'smooth',block:'center'});return;}questions.push({question,options,correct});}
-    const btn=box.querySelector('#publicSaveQuiz');btn.disabled=true;btn.textContent='Сохраняем…';try{const result=await apiCallPost('quizArchiveSave',{date,originalDate:editingDate,replaceDate:editingDate?'1':'0',mode:editingDate?'replace':'create',questions:JSON.stringify(questions)});archiveItems=result.items||[];selectedDate=date;currentPage=1;renderArchive();msg.textContent=`Сохранено вопросов: ${questions.length}.`;msg.className='message success';creator.hidden=true;builder.replaceChildren();editingDate='';box.querySelector('#quizCreatorHeading').textContent='Новая викторина';}catch(e){msg.textContent=e.message||'Не удалось сохранить архив.';msg.className='message error';}finally{btn.disabled=false;btn.textContent='Сохранить';}
+    const btn=box.querySelector('#publicSaveQuiz');btn.disabled=true;btn.textContent='Сохраняем…';try{const result=await apiCallPost('quizArchiveSave',{date,archiveTitle,originalDate:editingDate,replaceDate:editingDate?'1':'0',mode:editingDate?'replace':'create',questions:JSON.stringify(questions)});archiveItems=result.items||[];selectedDate=date;currentPage=1;renderArchive();msg.textContent=`Сохранено вопросов: ${questions.length}.`;msg.className='message success';creator.hidden=true;builder.replaceChildren();editingDate='';box.querySelector('#quizCreatorHeading').textContent='Новая викторина';}catch(e){msg.textContent=e.message||'Не удалось сохранить архив.';msg.className='message error';}finally{btn.disabled=false;btn.textContent='Сохранить';}
   };
   try{const data=await apiCall('quizArchiveList');archiveItems=data.items||[];renderArchive();}catch(e){box.querySelector('#quizArchiveItems').textContent=e.message||'Не удалось загрузить архив.';}
 }
