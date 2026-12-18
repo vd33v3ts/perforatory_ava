@@ -1266,7 +1266,7 @@ const ACCENT_OPTIONS = [
 
 const $ = id => document.getElementById(id);
 // Если создаёте НОВОЕ развёртывание Apps Script — вставьте сюда его новый адрес /exec.
-const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwbGOE4Q2Z6kL4BoAj0r6e0OmCSsgijdU26bWVfYpQC0kV5rkdd4XSPZ_qRSGFqX_kC/exec';
+const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwzbsvy-Egamc0V9lNHqPLCA224L0izYvcbkgg_BGacHqDeDTC-CpkstjMXqHqJuBEb/exec';
 let apiCounter = 0;
 
 function apiCall(action, params = {}) {
@@ -1278,6 +1278,13 @@ function apiCall(action, params = {}) {
     const cleanup = () => { if (finished) return; finished = true; delete window[callback]; script.remove(); clearTimeout(timeout); };
     window[callback] = response => {
       if (finished) return; cleanup();
+      if (response && response.version) {
+        window.__PORTAL_SCRIPT_VERSION = response.version;
+        if (!window.__PORTAL_VERSION_LOGGED) {
+          window.__PORTAL_VERSION_LOGGED = true;
+          console.log('[Портал] Версия Apps Script:', response.version);
+        }
+      }
       if (!response || response.success !== true) { reject(new Error(/Неизвестная команда API/i.test(String(response && response.error)) ? 'Сервер работает на старой версии скрипта. Нужно обновить развёртывание Apps Script (Управление развёртываниями → Новая версия).' : (response && response.error ? response.error : 'Ошибка сервера.'))); return; }
       resolve(response.data);
     };
@@ -1303,6 +1310,13 @@ async function apiCallPost(action, payload = {}) {
     });
     clearTimeout(timer);
     const result = await response.json();
+    if (result && result.version) {
+      window.__PORTAL_SCRIPT_VERSION = result.version;
+      if (!window.__PORTAL_VERSION_LOGGED) {
+        window.__PORTAL_VERSION_LOGGED = true;
+        console.log('[Портал] Версия Apps Script:', result.version);
+      }
+    }
     if (result && result.success === true) return result.data;
     const errMsg = (result && result.error) || 'Ошибка обработки.';
     // Не подменяем реальную ошибку API «старой версией»
@@ -1356,6 +1370,18 @@ async function login() {
     const user = await apiCall('login', { name });
     currentUser = user;
     sessionStorage.setItem('perforator_user', JSON.stringify(user));
+    // Диагностика журнала посещений (видно в консоли браузера F12)
+    if (user && typeof user.visitLogged !== 'undefined') {
+      console.log('[Посещения]', {
+        visitLogged: user.visitLogged,
+        sheet: user.visitsSheet,
+        rows: user.visitsRows,
+        spreadsheet: user.spreadsheetName
+      });
+      if (!user.visitLogged) {
+        console.warn('[Посещения] Запись НЕ записалась. Проверьте SPREADSHEET_ID и новую версию развёртывания.');
+      }
+    }
     showPortal(user);
   } catch (err) {
     showMessage(err.message || 'Не удалось войти.', true);
