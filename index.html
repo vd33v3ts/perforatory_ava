@@ -1291,20 +1291,32 @@ function apiCall(action, params = {}) {
 
 async function apiCallPost(action, payload = {}) {
   payload.action = action;
+  const body = JSON.stringify(payload);
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 25000);
     const response = await fetch(GAS_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
+      body,
       signal: controller.signal
     });
     clearTimeout(timer);
     const result = await response.json();
     if (result && result.success === true) return result.data;
-    throw new Error((result && result.error) || 'Ошибка обработки.');
-  } catch(e) {
+    const errMsg = (result && result.error) || 'Ошибка обработки.';
+    // Не подменяем реальную ошибку API «старой версией»
+    throw new Error(/Неизвестная команда API/i.test(errMsg)
+      ? 'Сервер работает на старой версии скрипта. Нужно обновить развёртывание Apps Script (Управление развёртываниями → Новая версия).'
+      : errMsg);
+  } catch (e) {
+    // Только сетевые сбои — fallback на JSONP. Крупные payload (разделы) через GET не шлём.
+    const isNetwork = e && (e.name === 'AbortError' || /Failed to fetch|NetworkError|не удалось подключиться|ответил вовремя/i.test(String(e.message || e)));
+    const isApiError = e && e.message && !isNetwork;
+    if (isApiError) throw e;
+    if (body.length > 1800) {
+      throw new Error(e && e.message ? e.message : 'Не удалось сохранить: слишком большой запрос и сеть недоступна. Обновите страницу и попробуйте снова.');
+    }
     return await apiCall(action, payload);
   }
 }
@@ -3667,10 +3679,19 @@ async function openCustomSectionCreator(editVisibleIndex = -1) {
         updatedItem.ownerId = currentUser.id;
         const ownerToken = await ensureProfileOwnerAuth();
         if (!ownerToken) throw new Error('Не выполнен вход личного редактора.');
-        await apiCallPost('profileSectionSave', { token: ownerToken, item: JSON.stringify(updatedItem) });
-        const nav = latestPortalData && Array.isArray(latestPortalData.navigation) ? latestPortalData.navigation.slice() : [];
-        const existingIndex = nav.findIndex(x => x.action === 'custom' && x.ownerId === currentUser.id && x.customId === updatedItem.customId);
-        if (existingIndex >= 0) nav[existingIndex] = updatedItem; else nav.push(updatedItem);
+        const saveResult = await apiCallPost('profileSectionSave', {
+          token: ownerToken,
+          id: currentUser.id,
+          item: JSON.stringify(updatedItem)
+        });
+        // Берём актуальную навигацию с сервера — раздел виден всем участникам
+        const nav = (saveResult && Array.isArray(saveResult.navigation))
+          ? saveResult.navigation
+          : ((latestPortalData && Array.isArray(latestPortalData.navigation)) ? latestPortalData.navigation.slice() : []);
+        if (!(saveResult && Array.isArray(saveResult.navigation))) {
+          const existingIndex = nav.findIndex(x => x.action === 'custom' && x.customId === updatedItem.customId);
+          if (existingIndex >= 0) nav[existingIndex] = updatedItem; else nav.push(updatedItem);
+        }
         if (!latestPortalData) latestPortalData = {};
         latestPortalData.navigation = nav;
         renderNavigation(nav);
