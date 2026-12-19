@@ -4586,7 +4586,7 @@ window.addEventListener('load', () => {
   }
 });
 </script>
-<<!-- ===== ТЕМА «АВАТАРИЯ» · вставить ОДИН РАЗ прямо перед </body> (старые блоки тем удалить) ===== -->
+<!-- ===== ТЕМА «АВАТАРИЯ» · вставить ОДИН РАЗ прямо перед </body> (старые блоки тем удалить) ===== -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;1000&display=swap" rel="stylesheet">
@@ -4818,6 +4818,81 @@ select:focus,input:focus,textarea:focus{border-color:#ffe45e;box-shadow:0 0 0 4p
 #articleListView,#articleReaderView,#articleEditorBox,#projectsShowcaseView,#singleProjectWorkspace,#eventsOverviewHeader,#historyPanel,#projectOverviewDetails,#csEntryEditorBox,#publicQuizCreator,#seasonalArchiveContent>*{animation:slideUp .55s var(--pop) backwards}
 footer{color:#f1ecff;font-weight:800;letter-spacing:.15em}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* ================= ТЁМНАЯ ВЕРСИЯ (ночная Аватария) ================= */
+:root{--panel:rgba(16,9,48,.95);--panel-border:rgba(190,160,255,.5);--muted:#b9afe8;--deep:#05020f}
+body{background:#0d0a2e}
+body::before{background:linear-gradient(180deg,#0b0828 0%,#170e48 45%,#25104a 80%,#33113f 100%)}
+body::after{background:radial-gradient(circle at 20% 30%,rgba(255,120,200,.2),transparent 32%),radial-gradient(circle at 80% 55%,rgba(80,170,255,.18),transparent 32%),radial-gradient(circle at 50% 92%,rgba(255,215,100,.07),transparent 30%)}
+.av-cloud{opacity:.06}.av-bubble{border-color:rgba(255,255,255,.28)}.winter-snow{opacity:.5}
+.welcome p{color:#d9d0ff}
+.brand-caption{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.4)}
+.site-header::after{box-shadow:0 4px 0 rgba(0,0,0,.5);filter:brightness(.9)}
+
+.panel{border-color:rgba(190,160,255,.55);box-shadow:0 10px 0 #05020f,0 24px 50px rgba(0,0,0,.6),inset 0 2px 0 rgba(255,255,255,.14)}
+.timer-chip,.period-card,.project-card-item,.date-group-card,.archive-week-card,.custom-entry-card,.condition-card,.quiz-archive-question,.project-overview-panel,.history-week-card,.immunity-admin-card,.article-reader,.article-edit-box,.task-desc-panel,.tasks-sidebar,.custom-schema-box,.quiz-date-group,.quiz-archive-sidebar,.quiz-archive-main-head,.widget-manager-bar,.answer-box-framed,.condition-builder-item,.custom-section-toolbar,.quiz-question-card,.cookie-countdown-box{background:rgba(255,255,255,.045);border-color:rgba(190,160,255,.22);box-shadow:0 6px 0 rgba(0,0,0,.45)}
+.condition-desc-text,.custom-entry-desc,.project-overview-body,.project-card-desc-preview,.condition-links-box,.history-row,.custom-link-row,.custom-criterion-row,.schema-toggle-row,.quiz-archive-answer{background:rgba(4,2,22,.62);border-color:rgba(190,160,255,.14)}
+select,input[type="text"],input[type="password"],input[type="date"],input[type="url"],input[type="number"],textarea,.history-week-select{background:rgba(4,2,22,.75);border-color:rgba(190,160,255,.35)}
+
+.timer-chip{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.02));border-color:rgba(190,160,255,.5);box-shadow:0 8px 0 rgba(0,0,0,.5),0 18px 30px rgba(0,0,0,.4)}
+.timer-chip:hover{border-color:rgba(255,255,255,.8)}
+.timer-chip-val{background:rgba(2,1,14,.8);border-color:rgba(255,228,94,.4);text-shadow:0 0 14px rgba(255,200,60,.45),0 3px 0 #6a3300}
+.timer-chip-state{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.4)}
+.timer-chip-state.is-open{background:#2fa06a;color:#eafff3}
+.timer-chip-state.is-closed{background:#a8741f;color:#fff4dc}
+.timer-chip-state.is-answer{background:#c9a21f;color:#fffbe0}
+
+.section-emoji,.timer-chip-icon,.period-card-big-icon,.cookie-modal-card>span:first-child{background:radial-gradient(circle at 30% 24%,rgba(255,255,255,.55),rgba(255,255,255,.14) 55%,rgba(255,255,255,.06));border-color:rgba(255,255,255,.7);box-shadow:0 6px 0 rgba(0,0,0,.4),inset 0 -8px 12px rgba(255,255,255,.08)}
+
+.section-card{background:linear-gradient(180deg,rgba(255,255,255,.16) 0,rgba(255,255,255,0) 45%),linear-gradient(160deg,var(--c1),var(--c2));border-color:rgba(255,255,255,.6);box-shadow:0 9px 0 var(--sh),0 20px 34px rgba(0,0,0,.55)}
+.section-card[data-accent="gold"]{--c1:#c98a1c;--c2:#7e430a;--sh:#3d1f03}
+.section-card[data-accent="blue"]{--c1:#2f86c9;--c2:#1c3b9c;--sh:#0c1a52}
+.section-card[data-accent="purple"]{--c1:#7d48cf;--c2:#44208f;--sh:#1f0d52}
+.section-card[data-accent="emerald"]{--c1:#1f9d66;--c2:#0b5c3c;--sh:#032a1b}
+.section-card[data-accent="rose"]{--c1:#c24a82;--c2:#7a1652;--sh:#38082a}
+.section-card[data-accent]:hover{border-color:#fff;box-shadow:0 16px 0 var(--sh),0 30px 44px rgba(0,0,0,.6)}
+
+.today-answer,.today-answer:has(.today-answer-content){background:linear-gradient(180deg,rgba(255,255,255,.1) 0,rgba(255,255,255,0) 40%),linear-gradient(160deg,#3d2810,#1c1034);border-color:rgba(255,228,94,.7);box-shadow:0 9px 0 #05020f,0 20px 36px rgba(0,0,0,.55)}
+.answer-label{color:#ffe45e}
+.today-answer-content h3{color:#ffe45e;text-shadow:0 3px 0 rgba(0,0,0,.5)}
+.today-answer .answer-large-text{background:rgba(4,2,22,.75);color:#f4eeff;border-color:rgba(190,160,255,.25);border-left-color:#ff5fb0;box-shadow:0 5px 0 rgba(0,0,0,.45)}
+.today-answer .answer-large-text a{color:#86deff!important}
+.today-answer .publication-date{background:rgba(255,228,94,.14);color:#ffe45e;border-color:rgba(255,228,94,.5)}
+.today-answer .empty-state{color:#d9d0ff}
+
+.publication-date,.archive-badge{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.35)}
+.custom-criterion-badge{background:rgba(134,222,255,.14);color:#86deff;border-color:rgba(134,222,255,.4)}
+.period-card.active{background:linear-gradient(160deg,#5a3a10,#2a1a40);border-color:#ffe45e}
+.period-card.active b,.period-card.active span{color:#ffe9a0}
+.badge-answered{background:#1f8f5a;color:#eafff3}.badge-missed{background:#a82f55;color:#ffe9ee}
+.badge-waiting{background:#b88a1c;color:#fff7dd}.badge-locked{background:rgba(255,255,255,.1);color:#d9d0ff}
+
+.task-pill{background:rgba(255,255,255,.05);border-color:rgba(190,160,255,.25)}
+.task-pill:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.7)}
+.task-pill.active{background:linear-gradient(180deg,#d9a52a,#a8620f);color:#2a1200;box-shadow:0 4px 0 #3d1f03}
+.condition-card:hover{background:rgba(255,255,255,.09)}
+.condition-card.checked,.custom-entry-card.is-marked{background:rgba(40,170,110,.2);border-color:rgba(141,255,184,.6);box-shadow:0 6px 0 rgba(0,0,0,.5)}
+.condition-big-check-btn{background:rgba(255,255,255,.09);color:#fff;border-color:rgba(255,255,255,.45);box-shadow:0 4px 0 rgba(0,0,0,.5)}
+.condition-big-check-btn.checked{background:linear-gradient(180deg,#5fd896,#1f9d55);color:#03220f}
+.progress-bar-wrap{background:rgba(2,1,14,.7);border-color:rgba(190,160,255,.5)}
+.archive-day-btn,.article-sub-btn,.page-btn,.filter-pill-btn,.accent-chip,.quiz-date-row,.quiz-option-choice,.emoji-preset-btn{background:rgba(255,255,255,.06);border-color:rgba(190,160,255,.3);box-shadow:0 4px 0 rgba(0,0,0,.5)}
+.archive-day-btn:hover,.article-sub-btn:hover,.page-btn:hover,.filter-pill-btn:hover,.accent-chip:hover,.quiz-date-row:hover,.quiz-option-choice:hover,.emoji-preset-btn:hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.7)}
+.archive-day-btn.has-answer{background:rgba(40,170,110,.25);border-color:rgba(141,255,184,.55)}
+.page-btn.active,.filter-pill-btn.active,.accent-chip.active,.quiz-date-row.active{background:linear-gradient(180deg,#d9a52a,#a8620f);color:#2a1200;border-color:rgba(255,255,255,.8)}
+.quiz-date-row.active strong,.quiz-date-row.active small{color:#2a1200}
+.quiz-archive-answer.is-correct{background:rgba(40,170,110,.25);border-color:rgba(141,255,184,.55)}
+
+.button,.header-pill-btn{filter:brightness(.86)}
+.button:hover,.header-pill-btn:hover{filter:brightness(1)}
+.button:disabled:hover{filter:brightness(.86)}
+.button-quiet{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.4)}
+.help-fab{filter:brightness(.88)}
+
+.portal-modal{background:radial-gradient(circle at 50% 35%,rgba(34,18,92,.82),rgba(2,1,12,.96))}
+.portal-modal-dialog{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 22%),linear-gradient(180deg,#1f1456,#150c40 50%,#0b0726);border-color:rgba(190,160,255,.6);box-shadow:0 12px 0 #05020f,0 40px 90px rgba(0,0,0,.8)}
+.portal-modal-title{background:linear-gradient(180deg,rgba(255,255,255,.22) 0 48%,rgba(255,255,255,0) 50%),linear-gradient(180deg,#8a3fc0,#5a24a8);border-color:rgba(255,255,255,.8);box-shadow:0 6px 0 #260c52}
+.portal-modal-close{filter:brightness(.9)}
+footer{color:#b9afe8}
 </style>
 <script>
 (function(){
@@ -4931,6 +5006,7 @@ footer{color:#f1ecff;font-weight:800;letter-spacing:.15em}
 })();
 </script>
 <!-- ===== конец темы «Аватария» ===== -->
+
 
 </body>
 </html>
